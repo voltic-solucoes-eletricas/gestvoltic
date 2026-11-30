@@ -15,7 +15,7 @@
    v242: fase (centro de custo) nos Tempos; obra de estrutura do ano (AACOM000) na lista de obras. */
 (() => {
   'use strict';
-  const VERSAO = '365';
+  const VERSAO = '417';
   try { document.head.insertAdjacentHTML('beforeend', '<style id="v346">input[type=search],input[type=text],input:not([type]),textarea{background:#fff8dc;border:1px solid #c9b46a}input[type=search]:focus,input[type=text]:focus,input:not([type]):focus,textarea:focus{outline:none;border-color:#1f6f8b;box-shadow:0 0 0 2px rgba(31,111,139,.25)}@media (prefers-color-scheme:dark){input[type=search],input[type=text],input:not([type]),textarea{background:#3a3520;color:#f3ead0;border-color:#7a6a3a}}</style>'); } catch (_) { }   // v346: campos onde se escreve com cor própria
   const $ = s => document.querySelector(s);
   const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -262,7 +262,7 @@
         '<dt>Datas</dt><dd>Pedido ' + h(dpt(w.date) || '—') + (w.sent ? ' · Enviada ' + h(dpt(w.sent)) : '') + (w.due ? ' · Ponto da situação ' + h(dpt(w.due)) : '') + (w.installDate ? ' · Instalação ' + h(dpt(w.installDate)) : '') + '</dd>' +
         (w.waitReason ? '<dt>Em espera</dt><dd>' + h(w.waitReason) + '</dd>' : '') +
         (w.notesV34 ? '<dt>Anotações</dt><dd style="white-space:pre-wrap">' + h(w.notesV34) + '</dd>' : '') + '</dl>' +
-        '<p class="linha"><button class="btn" data-anotar>✏️ Anotar nesta proposta</button><button class="btn" data-relatorio>📝 Relatório</button><button class="btn" data-ptd>⚡ Potência no PTD</button></p></div>' +
+        '<p class="linha"><button class="btn" data-anotar>✏️ Anotar nesta proposta</button><button class="btn" data-relatorio>📝 Relatório</button><button class="btn" data-agv>📅 ' + (marcada417(w, 'v') ? 'Visita: ' + h(quando417(marcada417(w, 'v'))) : 'Agendar visita técnica') + '</button><button class="btn" data-agi>🏗 ' + (marcada417(w, 'i') ? 'Início: ' + h(quando417(marcada417(w, 'i'))) : 'Agendar início de obra') + '</button></p></div>' +   // v417 (o PTD fica nas Ferramentas)
         (minhas.length ? '<div class="cartao"><h3>As minhas anotações desta proposta</h3><ul class="lista">' + minhas.map(n => '<li class="toque" data-nota="' + h(n.id) + '"><div class="t">' + (n.tipoNota === 'relatorio' ? '📝 ' + h(n.assunto) + ' · ' : '') + h(quando(n.criada)) + '</div><div class="s">' + h(String(n.texto || '').slice(0, 100)) + '</div></li>').join('') + '</ul></div>' : '') +
         '<div class="cartao"><h3>Documentos (' + docs.length + ')</h3>' +
         '<p><a class="btn sec peq" href="https://drive.google.com/drive/search?q=' + encodeURIComponent(w.ref) + '" target="_blank" rel="noopener">Abrir no Google Drive</a></p>' +
@@ -270,7 +270,8 @@
           : '<p class="nota">Sem documentos na pasta da proposta.</p>') + '<p class="nota">Os documentos estão na pasta Orcamentos do Google Drive; o botão procura a pasta ' + h(w.ref) + ' na aplicação do Google Drive.</p></div>';
       m.onclick = e => {
         if (e.target.closest('.voltar')) { ecraExtra = null; aba = ant; return desenhar(); }
-        if (e.target.closest('[data-ptd]')) { PTDPRE = { ref: w.ref, morada, kva: (w.ptdV206 && w.ptdV206.kvaPedido) || '' }; ecraExtra = null; aba = 'ferramentas'; desenhar(); return window.scrollTo(0, 0); }   // v209
+        if (e.target.closest('[data-agv]')) return formMarcar417(w, 'v');   // v417
+        if (e.target.closest('[data-agi]')) return formMarcar417(w, 'i');
         if (e.target.closest('[data-anotar]')) return editarNota(novaNota(w));
         if (e.target.closest('[data-relatorio]')) return editarRelatorio(novoRelatorio(w));
         const li = e.target.closest('[data-nota]'); if (li) return editarNota(N.find(n => n.id === li.dataset.nota));
@@ -978,6 +979,7 @@
     for (const a of vivas().filter(n => n.tipoNota === 'agenda' && n.criada >= lim).sort((x, y) => x.criada.localeCompare(y.criada))) {
       const i = L.findIndex(e => String(e.id) === String(a.eventoId));
       if (a.acao === 'criar' && i < 0) L.push(Object.assign({}, a.evento, { pendente: true, editavel: true }));
+      else if (a.acao === 'alterar' && i < 0 && /^w:\d+:[vi]$/.test(String(a.eventoId)) && (!a.guardadaEm || !(D.geradoEm && new Date(D.geradoEm) > new Date(a.guardadaEm)))) L.push(Object.assign({}, a.evento, { pendente: true, editavel: true }));   // v417: visita/início marcados na app
       else if (a.acao === 'alterar' && i >= 0 && (!a.guardadaEm || !(D.geradoEm && new Date(D.geradoEm) > new Date(a.guardadaEm)))) L[i] = Object.assign({}, L[i], a.evento, { pendente: true });   // v243: até o PC a tratar
       else if (a.acao === 'apagar' && i >= 0) L.splice(i, 1);
       else if (a.acao === 'pronta' && i >= 0 && !L[i].pronta) L[i] = Object.assign({}, L[i], { pronta: true, pendente: true });
@@ -1441,6 +1443,73 @@
   }
 
   /* ---------------------------------------------------------------- v239: reagendar */
+  /* v417 (pedido do Jorge, 30/11): na ficha da proposta, agendar a visita técnica ou o início de obra. Guarda na agenda (passa ao PC
+     como os reagendamentos: a data fica na ficha da proposta e na agenda do PC) e prepara a mensagem ao cliente (WhatsApp ou email)
+     e o ficheiro para o calendário do telemóvel. A app só prepara: quem carrega em «Enviar» é o utilizador. */
+  const KM417 = { v: ['Visita técnica', 'visita técnica'], i: ['Obra', 'início de obra'] };
+  const marcada417 = (w, k) => agendaComPendentes().find(e => String(e.id) === 'w:' + w.id + ':' + k) || null;
+  const quando417 = e => { if (!e) return ''; const d = String(e.inicio || '').slice(0, 10); return dpt(d).slice(0, 5) + (e.diaTodo ? '' : ' ' + String(e.inicio).slice(11, 16)); };
+  const DIAS417 = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  function contacto417(w) {
+    const c = cliente(w.client) || {};
+    return { nome: String(w.finalClient || c.name || '').trim(), tel: w.finalClientPhone || c.phone || '', email: w.finalClientEmail || c.email || '' };
+  }
+  function texto417(w, k, ev) {
+    const ct = contacto417(w), d = new Date(String(ev.inicio).slice(0, 10) + 'T12:00:00'), h0 = new Date().getHours();
+    const nome = ct.nome ? ct.nome.split(/\s+/)[0] : '';
+    return (h0 < 13 ? 'Bom dia' : h0 < 20 ? 'Boa tarde' : 'Boa noite') + (nome ? ', ' + nome : '') + '. Confirmamos ' + (k === 'v' ? 'a visita técnica' : 'o início da obra') + ' para ' + DIAS417[d.getDay()] + ', ' + dpt(String(ev.inicio).slice(0, 10)) +
+      (ev.diaTodo ? '' : ', às ' + String(ev.inicio).slice(11, 16)) + (ev.local ? ', em ' + ev.local : '') + ' (proposta ' + w.ref + '). Qualquer questão, estamos ao dispor.' + (D && D.empresa ? '\n' + D.empresa : '');
+  }
+  const telWa417 = t => { let n = String(t || '').replace(/[^\d+]/g, '').replace(/^\+/, '').replace(/^00/, ''); if (/^[29]\d{8}$/.test(n)) n = '351' + n; return /^\d{11,15}$/.test(n) ? n : ''; };
+  function ics417(w, k, ev) {
+    const z = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n'), dt = s => String(s).replace(/[-:]/g, '').slice(0, 13) + '00';
+    const fimDia = d => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10).replace(/-/g, ''); };
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GestVoltic//PT', 'BEGIN:VEVENT', 'UID:' + 'w' + w.id + k + '@gestvoltic', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
+      ev.diaTodo ? 'DTSTART;VALUE=DATE:' + ev.inicio.slice(0, 10).replace(/-/g, '') : 'DTSTART:' + dt(ev.inicio), ev.diaTodo ? 'DTEND;VALUE=DATE:' + fimDia(ev.inicio.slice(0, 10)) : 'DTEND:' + dt(ev.fim && ev.fim > ev.inicio ? ev.fim : (() => { const x = new Date(ev.inicio); x.setHours(x.getHours() + 1); const p = n => String(n).padStart(2, '0'); return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()) + 'T' + p(x.getHours()) + ':' + p(x.getMinutes()); })()),   /* sem hora de fim: 1 hora */
+      'SUMMARY:' + z(ev.titulo), 'LOCATION:' + z(ev.local), 'DESCRIPTION:' + z((ev.notas ? ev.notas + '\n' : '') + 'Proposta ' + w.ref), 'END:VEVENT', 'END:VCALENDAR'];
+    return L.join('\r\n');
+  }
+  function formMarcar417(w, k) {
+    const m = $('#m'), e = marcada417(w, k), ct = contacto417(w), K = KM417[k];
+    const morada = [w.finalClientAddress, w.finalClientPostal, w.finalClientTown].filter(Boolean).join(', ') || w.site || '';
+    const dia = e ? String(e.inicio).slice(0, 10) : '', hi = e && !e.diaTodo ? String(e.inicio).slice(11, 16) : '', hf = e && !e.diaTodo ? String(e.fim || '').slice(11, 16) : '';
+    m.innerHTML = '<button class="voltar">‹ Voltar</button><div class="cartao"><h2>' + (k === 'v' ? '📅 Agendar visita técnica' : '🏗 Agendar início de obra') + '</h2><p><b>' + h(w.ref) + '</b>' + (ct.nome ? ' · ' + h(ct.nome) : '') + (e ? '<br><span class="s">Marcada: ' + h(quando417(e)) + '</span>' : '') + '</p>' +
+      '<label class="campo"><span>Dia</span><input type="date" id="mkd" value="' + h(dia) + '"></label>' +
+      '<label class="campo" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mkt"' + (e && e.diaTodo ? ' checked' : '') + ' style="width:22px;height:22px"> Dia inteiro</label>' +
+      '<div class="linha"><label class="campo" style="flex:1"><span>Das</span><input type="time" id="mki" value="' + h(hi) + '"></label><label class="campo" style="flex:1"><span>Às</span><input type="time" id="mkf" value="' + h(hf) + '"></label></div>' +
+      '<label class="campo"><span>Morada / local</span><input id="mkl" value="' + h((e && e.local) || morada) + '"></label>' +
+      '<label class="campo"><span>Notas</span><textarea id="mkn" rows="2">' + h((e && e.notas) || '') + '</textarea></label>' +
+      '<p class="erro" id="mke"></p><p class="linha"><button class="btn" data-mks>Guardar e preparar a mensagem</button></p>' +
+      '<p class="nota">Fica na agenda e ' + (gLigado() ? 'passa sozinho para o PC' : 'passa para o PC quando ligar ao Google Drive (Ferramentas)') + ': a data fica na ficha da proposta e na agenda do PC.</p></div>';
+    m.onclick = async ev => {
+      if (ev.target.closest('.voltar')) return abrirObra(w);
+      if (!ev.target.closest('[data-mks]')) return;
+      const d = $('#mkd').value, todo = $('#mkt').checked, a = $('#mki').value, b = $('#mkf').value;
+      if (!d) return $('#mke').textContent = 'Escolha o dia.';
+      if (!todo && !a) return $('#mke').textContent = 'Indique a hora (ou marque «Dia inteiro»).';
+      const evn = { id: 'w:' + w.id + ':' + k, tipo: K[0], titulo: w.ref + ' — ' + (ct.nome || w.description || ''), inicio: d + 'T' + (todo ? '00:00' : a), fim: d + 'T' + (todo ? '23:59' : (b || a)), diaTodo: todo, local: $('#mkl').value.trim(), ref: w.ref, notas: $('#mkn').value.trim(), obraId: w.id };
+      await acaoAgenda('alterar', evn);
+      aviso(gLigado() ? 'Guardado — vai para o PC' : 'Guardado');
+      enviar417(w, k, evn);
+    };
+    window.scrollTo(0, 0);
+  }
+  function enviar417(w, k, ev) {
+    const m = $('#m'), ct = contacto417(w), wa = telWa417(ct.tel);
+    m.innerHTML = '<button class="voltar">‹ Voltar à proposta</button><div class="cartao"><h2>✔ ' + h(KM417[k][0] === 'Obra' ? 'Início de obra' : 'Visita técnica') + ' marcado</h2><p>' + h(quando417(ev)) + (ev.local ? ' · ' + h(ev.local) : '') + '</p>' +
+      '<h3>Enviar ao cliente</h3><label class="campo"><span>Mensagem (pode alterar)</span><textarea id="mkm" rows="6">' + h(texto417(w, k, ev)) + '</textarea></label>' +
+      '<label class="campo"><span>Telefone</span><input id="mkp" inputmode="tel" value="' + h(ct.tel) + '" placeholder="9 dígitos"></label>' +
+      '<p class="linha"><button class="btn" data-mkw>WhatsApp</button><button class="btn sec" data-mkm>Email</button><button class="btn sec" data-mkc>📆 Calendário do telemóvel</button></p>' +
+      '<p class="nota">O WhatsApp e o email abrem com a mensagem escrita: é você que carrega em «Enviar». ' + (wa || ct.tel ? '' : 'Esta proposta não tem telefone: escreva-o acima. ') + (ct.email ? '' : 'Esta proposta não tem email.') + '</p></div>';
+    m.onclick = ev2 => {
+      if (ev2.target.closest('.voltar')) return abrirObra(w);
+      const txt = $('#mkm').value;
+      if (ev2.target.closest('[data-mkw]')) { const n = telWa417($('#mkp').value); if (!n) return aviso('Escreva o telefone do cliente.'); window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(txt), '_blank', 'noopener'); return; }
+      if (ev2.target.closest('[data-mkm]')) { location.href = 'mailto:' + encodeURIComponent(ct.email || '') + '?subject=' + encodeURIComponent((k === 'v' ? 'Visita técnica' : 'Início de obra') + ' — ' + w.ref) + '&body=' + encodeURIComponent(txt); return; }
+      if (ev2.target.closest('[data-mkc]')) { const u = URL.createObjectURL(new Blob([ics417(w, k, ev)], { type: 'text/calendar' })), a = document.createElement('a'); a.href = u; a.download = w.ref + (k === 'v' ? ' visita' : ' inicio de obra') + '.ics'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+    };
+    window.scrollTo(0, 0);
+  }
   function formReagendar(e) {
     const m = $('#m'), dia = String(e.inicio || '').slice(0, 10), hi = e.diaTodo ? '' : String(e.inicio || '').slice(11, 16), hf = e.diaTodo ? '' : String(e.fim || '').slice(11, 16);
     const daProposta = /^w:/.test(String(e.id));
