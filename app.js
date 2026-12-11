@@ -15,7 +15,7 @@
    v242: fase (centro de custo) nos Tempos; obra de estrutura do ano (AACOM000) na lista de obras. */
 (() => {
   'use strict';
-  const VERSAO = '417';
+  const VERSAO = '419';
   try { document.head.insertAdjacentHTML('beforeend', '<style id="v346">input[type=search],input[type=text],input:not([type]),textarea{background:#fff8dc;border:1px solid #c9b46a}input[type=search]:focus,input[type=text]:focus,input:not([type]):focus,textarea:focus{outline:none;border-color:#1f6f8b;box-shadow:0 0 0 2px rgba(31,111,139,.25)}@media (prefers-color-scheme:dark){input[type=search],input[type=text],input:not([type]),textarea{background:#3a3520;color:#f3ead0;border-color:#7a6a3a}}</style>'); } catch (_) { }   // v346: campos onde se escreve com cor própria
   const $ = s => document.querySelector(s);
   const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -316,7 +316,7 @@
 
   /* ---------------------------------------------------------------- ferramentas */
   function vFerramentas(m) {
-    m.innerHTML = '<div class="cartao" id="seg"></div><div class="filtros"><button data-t="calc" class="on">Cálculos elétricos</button><button data-t="ve">Carregamento VE</button><button data-t="ptd">Potência no PTD</button><button data-t="garagem">Garagem (escalões)</button><button data-t="catalogo">Catálogo</button></div><div id="ferr" class="cartao"></div>';
+    m.innerHTML = '<div class="cartao" id="seg"></div><div class="filtros"><button data-t="calc" class="on">Cálculos elétricos</button><button data-t="ve">Carregamento VE</button><button data-t="ptd">Potência no PTD</button><button data-t="garagem">Garagem (escalões)</button><button data-t="condo">Condomínio</button><button data-t="catalogo">Catálogo</button></div><div id="ferr" class="cartao"></div>';
     const abre = t => {
       m.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
       const el = document.createElement('div'); const box = $('#ferr'); box.innerHTML = ''; box.append(el);
@@ -324,6 +324,7 @@
       else if (t === 've' && window.VolticCarregamento) window.VolticCarregamento.ligar(el);
       else if (t === 'ptd') ptdLigar(el);   // v209
       else if (t === 'garagem') garagemLigar(el);   // v209
+      else if (t === 'condo') el.innerHTML = '<div class="cartao"><h3>Simulador de condomínio</h3><p>O mesmo simulador do PC, para mostrar nas reuniões de condomínio: o que se consegue carregar, custo por utilizador e simulação com o posto. Funciona sem internet e guarda os valores neste aparelho.</p><p><a class="btn" href="condominio.html">Abrir o simulador</a></p></div>';   // app 419 (v520)
       else if (t === 'catalogo') { if (D) vCatalogo(el); else el.textContent = 'Carregue em ⟳ Atualizar para ter o catálogo.'; }   // v239
       else el.textContent = 'Ferramenta indisponível.';
     };
@@ -1041,7 +1042,7 @@
     viab: [['equipModel', 'Modelo/Marca do equipamento', [['', '—'], ...lst('Carregador de parede em AC', 'Tomada')]], ['power', 'Potência nominal', POT]]
   };
   const hoje = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-  function novoRelatorio(w) { return Object.assign(novaNota(w), { tipoNota: 'relatorio', tipoRelatorio: 'inst', assunto: TIPOS.inst, tecnico: TEC, data: hoje(), campos: {}, fotoObs: [], retiradas: [] }); }
+  function novoRelatorio(w) { return Object.assign(novaNota(w), { tipoNota: 'relatorio', tipoRelatorio: 'inst', assunto: TIPOS.inst, tecnico: TEC, data: hoje(), campos: Object.assign({}, (w && w.relV492 && w.relV492.viab) || {}, (w && w.relV492 && w.relV492.inst) || {}), fotoObs: [], retiradas: [] }); }
   async function gravarRel(n) {
     n.alterada = new Date().toISOString();
     const i = N.findIndex(x => x.id === n.id); if (i >= 0) N[i] = n; else N.push(n);
