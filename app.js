@@ -12,10 +12,12 @@
    todas as marcações; PIN/impressão digital só ao abrir a aplicação depois de fechada; botão 👁 para ocultar os valores; Catálogo nas Ferramentas.
    v240: agenda como no PC — Mês, Semana, Dia (e Lista), filtros por tipo e responsável; arrastar marcações para outro dia ou hora.
    v241: a vista Mês mostra só os dias do mês em questão.
-   v242: fase (centro de custo) nos Tempos; obra de estrutura do ano (AACOM000) na lista de obras. */
+   v242: fase (centro de custo) nos Tempos; obra de estrutura do ano (AACOM000) na lista de obras.
+   420 (PC v581): na obra, valor a receber, orçamento (linhas e preços da versão emitida) e lista de artigos; tocar num documento abre-o no Google Drive;
+   filtro «A receber» nas Propostas. Só para ver. */
 (() => {
   'use strict';
-  const VERSAO = '419';
+  const VERSAO = '420';
   try { document.head.insertAdjacentHTML('beforeend', '<style id="v346">input[type=search],input[type=text],input:not([type]),textarea{background:#fff8dc;border:1px solid #c9b46a}input[type=search]:focus,input[type=text]:focus,input:not([type]):focus,textarea:focus{outline:none;border-color:#1f6f8b;box-shadow:0 0 0 2px rgba(31,111,139,.25)}@media (prefers-color-scheme:dark){input[type=search],input[type=text],input:not([type]),textarea{background:#3a3520;color:#f3ead0;border-color:#7a6a3a}}</style>'); } catch (_) { }   // v346: campos onde se escreve com cor própria
   const $ = s => document.querySelector(s);
   const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -222,30 +224,73 @@
     return '<span class="chip ' + cls + '">' + h(s) + (w.state === 'Adjudicada' && w.stage ? ' · ' + h(w.stage) : '') + '</span>';
   };
   function vPropostas(m) {
-    const FS = ['Ativas', 'Em preparação', 'Enviada / em análise', 'Enviada – espera resposta', 'Adjudicada', 'Não adjudicada'];
+    const FS = ['A receber', 'Ativas', 'Em preparação', 'Enviada / em análise', 'Enviada – espera resposta', 'Adjudicada', 'Não adjudicada'];
     const NOME = { 'Enviada / em análise': 'Enviadas', 'Enviada – espera resposta': 'Espera resposta', 'Adjudicada': 'Adjudicadas', 'Não adjudicada': 'Não adjudicadas' };
-    const passa = (f, w) => f === 'Ativas' ? ativa(w) : w.state === f;
+    const passa = (f, w) => f === 'A receber' ? aReceber(w) > 0.004 : f === 'Ativas' ? ativa(w) : w.state === f;
     const q = sem(procura.p);
     let ws = (D.obras || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || b.id - a.id);
     const todasW = ws;
-    if (filtros.length) ws = ws.filter(w => filtros.some(f => passa(f, w)));   // v237: basta cumprir um dos filtros escolhidos
+    const fe = filtros.filter(f => f !== 'A receber');   // 420: «A receber» junta-se aos outros (as duas coisas)
+    if (filtros.includes('A receber')) ws = ws.filter(w => aReceber(w) > 0.004);
+    if (fe.length) ws = ws.filter(w => fe.some(f => passa(f, w)));   // v237: basta cumprir um dos filtros escolhidos
     if (q) ws = ws.filter(w => sem([w.ref, w.description, cliente(w.client).name, w.finalClient, w.site, w.finalClientPhone, w.notesV34].join(' ')).includes(q));
     m.innerHTML = topo() + '<input type="search" id="q" placeholder="Procurar referência, cliente, morada…" value="' + h(procura.p) + '">' +
       '<div class="filtros" style="margin-top:8px"><button data-f="" class="' + (filtros.length ? '' : 'on') + '">Todas</button>' + FS.map(f => '<button data-f="' + h(f) + '" class="' + (filtros.includes(f) ? 'on' : '') + '">' + (filtros.includes(f) ? '✓ ' : '') + h(NOME[f] || f) + ' (' + todasW.filter(w => passa(f, w)).length + ')</button>').join('') + '</div>' +
       '<p class="nota" style="margin:0 0 4px">Pode escolher vários filtros; «Todas» limpa a escolha.</p>' +
-      '<p class="nota">' + ws.length + ' proposta(s)</p><ul class="lista">' + ws.slice(0, 200).map(w =>
+      '<p class="nota">' + ws.length + ' proposta(s)' + (filtros.includes('A receber') ? ' · <b>a receber ' + eur(ws.reduce((a, w) => a + aReceber(w), 0) + soltas().reduce((a, x) => a + x.v, 0)) + '</b> (com IVA)' : '') + '</p>' + (filtros.includes('A receber') && soltas().length ? '<div class="cartao"><h3>Faturas sem obra por receber (' + soltas().length + ')</h3><ul class="lista">' + soltas().map(x => '<li><div class="t">' + h(x.n) + ' · ' + h(x.cli) + '</div><div class="s">' + (x.venc ? 'vence ' + h(dpt(x.venc)) + ' · ' : '') + '<b>' + eur(x.v) + '</b></div></li>').join('') + '</ul></div>' : '') + '<ul class="lista">' + ws.slice(0, 200).map(w =>
         '<li class="toque" data-id="' + w.id + '"><div class="t">' + h(w.ref) + ' · ' + h(w.description || '') + '</div><div class="s">' + h(cliente(w.client).name || '') +
-        (w.finalClient ? ' · ' + h(w.finalClient) : '') + '</div><div>' + estadoChip(w) + ' <span class="s">' + h(dpt(w.date)) + (w.proposed ? ' · ' + eur(w.proposed) : '') + '</span></div></li>').join('') + '</ul>' +
+        (w.finalClient ? ' · ' + h(w.finalClient) : '') + '</div><div>' + estadoChip(w) + ' <span class="s">' + h(dpt(w.date)) + (w.proposed ? ' · ' + eur(w.proposed) : '') + '</span>' + (aReceber(w) > 0.004 ? ' <span class="chip mau">A receber ' + eur(aReceber(w)) + '</span>' : '') + '</div></li>').join('') + '</ul>' +
       (ws.length > 200 ? '<p class="nota">Mostra as 200 mais recentes: use a procura.</p>' : '');
     const q2 = $('#q'); q2.oninput = () => { procura.p = q2.value; clearTimeout(q2._t); q2._t = setTimeout(() => { const pos = q2.selectionStart; vPropostas(m); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }, 250); };
     m.onclick = e => {
-      const f = e.target.closest('[data-f]'); if (f) { const v = f.dataset.f; filtros = !v ? [] : filtros.includes(v) ? filtros.filter(x => x !== v) : [...filtros, v]; try { localStorage.setItem('gv_filtros', JSON.stringify(filtros)); } catch (_) { } return vPropostas(m); }
+      const f = e.target.closest('[data-f]'); if (f) { const v = f.dataset.f; filtros = !v ? [] : filtros.includes(v) ? filtros.filter(x => x !== v) : v === 'A receber' ? [v] : [...filtros, v];   /* 420: «A receber» começa sozinho (mostra todas as obras com dinheiro por receber) */ try { localStorage.setItem('gv_filtros', JSON.stringify(filtros)); } catch (_) { } return vPropostas(m); }
       const li = e.target.closest('li[data-id]'); if (li) abrirObra((D.obras || []).find(w => String(w.id) === li.dataset.id));
     };
   }
   const tel = t => t ? '<a href="tel:' + h(String(t).replace(/\s/g, '')) + '">' + h(t) + '</a>' : '';
   const mail = t => t ? '<a href="mailto:' + h(t) + '">' + h(t) + '</a>' : '';
   const mapa = t => t ? '<a href="https://waze.com/ul?q=' + encodeURIComponent(t) + '&navigate=yes" target="_blank" rel="noopener" title="Abrir no Waze">' + h(t) + '</a>' : '';   // v235: moradas abrem no Waze
+  /* 420: contas, orçamento e artigos que o PC manda (w.v581) */
+  const ivaDe = w => { const o = (w.v581 || {}).orc; return o && o.iva != null ? o.iva : 23; };
+  const soltas = () => ((D && D.avisos) || {}).recSoltasV581 || [];
+  const aReceber = w => { const k = (w.v581 || {}).conta; if (!k) return 0; return Math.round((k.fr + (k.sf ? 0 : k.ff * (1 + ivaDe(w) / 100)) + (k.parte || 0)) * 100) / 100; };
+  function contaHtml(w) {
+    const k = (w.v581 || {}).conta; if (!k) return '';
+    const L = [['Adjudicado', eur(k.adj) + ' sem IVA']];
+    if (k.sf) L.push(['Obra sem fatura', 'recebido ' + eur(k.rec)], ['Falta receber', k.fr > 0.004 ? '<b style="color:#b3261e">' + eur(k.fr) + '</b>' : 'nada']);
+    else L.push(['Faturado', eur(k.fat) + ' com IVA'], ['Recebido', eur(k.rec)], ['Falta receber (faturas emitidas)', k.fr > 0.004 ? '<b style="color:#b3261e">' + eur(k.fr) + '</b>' : 'nada'], k.antiga ? ['Falta faturar', 'obra de antes de 24/10/2026: só contam as faturas'] : ['Falta faturar', k.ff > 0.004 ? '<b>' + eur(k.ff) + '</b> sem IVA (' + eur(k.ff * (1 + ivaDe(w) / 100)) + ' com IVA)' : 'nada']);
+    if (k.parte > 0) L.push(['Parte sem fatura por receber', '<b style="color:#b3261e">' + eur(k.parte) + '</b>']);
+    return '<div class="cartao"><h3>Valor a receber' + (aReceber(w) > 0.004 ? ': ' + eur(aReceber(w)) : ' — tudo recebido') + '</h3><dl class="det">' + L.map(([a, b]) => '<dt>' + h(a) + '</dt><dd>' + b + '</dd>').join('') + '</dl><p class="nota">Contas do PC (Financeira › Clientes e obras).</p></div>';
+  }
+  const qtd = q => typeof q === 'number' ? String(Math.round(q * 1000) / 1000).replace('.', ',') : h(q || '');
+  function orcHtml(w) {
+    const o = (w.v581 || {}).orc; if (!o) return '';
+    const lin = x => '<li><div>' + (x.o ? '<span class="chip am">opção</span> ' : '') + h(x.d) + '</div><div class="s">' + (x.q ? h(x.q) : '') + (x.u != null && x.q && !/^1 /.test(x.q) ? ' × ' + eur(x.u) : '') + (x.v != null ? ' = <b>' + eur(x.v) + '</b>' : '') + '</div></li>';
+    return '<div class="cartao"><details' + (w.state === 'Adjudicada' ? '' : ' open') + '><summary><b>Orçamento — ' + h(o.nome) + '</b> ' + (o.rascunho ? '<span class="chip am">rascunho, por emitir</span>' : '<span class="s">versão ' + h(o.versao) + ' de ' + h(dpt(o.data)) + '</span>') + '</summary>' +
+      (o.semPrecos ? '<p class="nota">Os preços mudaram depois de emitida: veja os valores no PDF.</p>' : '') + '<ul class="lista">' + o.linhas.map(lin).join('') + '</ul>' +
+      (o.total != null ? '<p><b>Total ' + eur(o.total) + '</b> sem IVA · ' + eur(o.total * (1 + o.iva / 100)) + ' com IVA ' + h(o.iva) + ' %</p>' : '<p class="nota">Valores sem IVA (IVA ' + h(o.iva) + ' %); as opções somam-se à base.</p>') +
+      ((o.det || []).length ? '<details><summary>Detalhe (' + o.det.length + ')</summary><ul class="lista">' + o.det.map(x => lin(o.semPrecos ? { d: x.d, q: x.q } : x)).join('') + '</ul></details>' : '') +
+      (o.ficheiro ? '<p><button class="btn sec peq" data-doc="' + h(o.ficheiro) + '">Abrir o PDF ' + h(o.ficheiro) + '</button></p>' : '') + '</details></div>';
+  }
+  function artHtml(w) {
+    const a = (w.v581 || {}).art; if (!a) return '';
+    const cor = e => /comprar/.test(e) ? 'mau' : /stock|recebido|instalado/.test(e) ? 'ok' : /encomend/.test(e) ? 'am' : '';
+    return '<div class="cartao"><details><summary><b>Lista de artigos (' + a.L.length + ')</b> <span class="s">' + (a.de === 'lista' ? 'lista de compras da obra' : 'do ' + h(a.nome) + ' (ainda sem lista de compras)') + '</span></summary><ul class="lista">' +
+      a.L.map(x => '<li><div>' + qtd(x.q) + ' × ' + h(x.d) + '</div><div class="s">' + [x.ref ? 'ref. ' + h(x.ref) : '', x.f ? h(x.f) : ''].filter(Boolean).join(' · ') + (a.de === 'lista' ? ' <span class="chip ' + cor(x.e) + '">' + h(x.e || 'por definir') + '</span>' + (x.c > 0 && x.s > 0 ? ' <span class="s">' + qtd(x.s) + ' em stock, ' + qtd(x.c) + ' a comprar</span>' : '') : '') + '</div></li>').join('') + '</ul></details></div>';
+  }
+  async function abrirDoc(w, nome, bt) {
+    const pesquisa = 'https://drive.google.com/drive/search?q=' + encodeURIComponent(nome.split('/').pop());
+    const vai = u => { if (!window.open(u, '_blank', 'noopener')) { bt.outerHTML = '<a class="btn sec peq" href="' + h(u) + '" target="_blank" rel="noopener">Abrir ' + h(nome.split('/').pop()) + '</a>'; } };
+    if (!gLigado() || !gValido()) return vai(pesquisa);
+    const tx = bt.textContent; bt.textContent = 'A procurar no Google Drive…';
+    try {
+      const n = nome.split('/').pop().replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const F = ((await (await gApi('https://www.googleapis.com/drive/v3/files?pageSize=30&fields=files(id,name,parents)&q=' + encodeURIComponent("name='" + n + "' and trashed=false"))).json()).files || []);
+      const sobe = async f => { let p = (f.parents || [])[0]; for (let i = 0; i < 5 && p; i++) { const x = await (await gApi('https://www.googleapis.com/drive/v3/files/' + p + '?fields=name,parents')).json(); if (x.name === w.ref) return true; p = (x.parents || [])[0]; } return false; };
+      let id = null; for (const f of F) if (await sobe(f)) { id = f.id; break; }
+      bt.textContent = tx; vai(id ? 'https://drive.google.com/file/d/' + id + '/view' : pesquisa);
+    } catch (err) { bt.textContent = tx; vai(pesquisa); }
+  }
   function abrirObra(w) {
     if (!w) return;
     const ant = aba;
@@ -264,12 +309,14 @@
         (w.notesV34 ? '<dt>Anotações</dt><dd style="white-space:pre-wrap">' + h(w.notesV34) + '</dd>' : '') + '</dl>' +
         '<p class="linha"><button class="btn" data-anotar>✏️ Anotar nesta proposta</button><button class="btn" data-relatorio>📝 Relatório</button><button class="btn" data-agv>📅 ' + (marcada417(w, 'v') ? 'Visita: ' + h(quando417(marcada417(w, 'v'))) : 'Agendar visita técnica') + '</button><button class="btn" data-agi>🏗 ' + (marcada417(w, 'i') ? 'Início: ' + h(quando417(marcada417(w, 'i'))) : 'Agendar início de obra') + '</button></p></div>' +   // v417 (o PTD fica nas Ferramentas)
         (minhas.length ? '<div class="cartao"><h3>As minhas anotações desta proposta</h3><ul class="lista">' + minhas.map(n => '<li class="toque" data-nota="' + h(n.id) + '"><div class="t">' + (n.tipoNota === 'relatorio' ? '📝 ' + h(n.assunto) + ' · ' : '') + h(quando(n.criada)) + '</div><div class="s">' + h(String(n.texto || '').slice(0, 100)) + '</div></li>').join('') + '</ul></div>' : '') +
+        contaHtml(w) + orcHtml(w) + artHtml(w) +
         '<div class="cartao"><h3>Documentos (' + docs.length + ')</h3>' +
         '<p><a class="btn sec peq" href="https://drive.google.com/drive/search?q=' + encodeURIComponent(w.ref) + '" target="_blank" rel="noopener">Abrir no Google Drive</a></p>' +
-        (docs.length ? '<ul class="lista">' + docs.map(([n, t, dt]) => '<li><div>' + h(n) + '</div><div class="s">' + (t ? (t / 1048576 >= 1 ? (t / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(t / 1024)) + ' KB') : '') + (dt ? ' · ' + h(dpt(dt)) : '') + '</div></li>').join('') + '</ul>'
-          : '<p class="nota">Sem documentos na pasta da proposta.</p>') + '<p class="nota">Os documentos estão na pasta Orcamentos do Google Drive; o botão procura a pasta ' + h(w.ref) + ' na aplicação do Google Drive.</p></div>';
+        (docs.length ? '<ul class="lista">' + docs.map(([n, t, dt]) => '<li class="toque" data-doc="' + h(n) + '"><div>📄 ' + h(n) + '</div><div class="s">' + (t ? (t / 1048576 >= 1 ? (t / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(t / 1024)) + ' KB') : '') + (dt ? ' · ' + h(dpt(dt)) : '') + '</div></li>').join('') + '</ul>'
+          : '<p class="nota">Sem documentos na pasta da proposta.</p>') + '<p class="nota">Toque num documento para o abrir (precisa de rede e da ligação ao Google Drive). O botão procura a pasta ' + h(w.ref) + ' na aplicação do Google Drive.</p></div>';
       m.onclick = e => {
         if (e.target.closest('.voltar')) { ecraExtra = null; aba = ant; return desenhar(); }
+        const dc = e.target.closest('[data-doc]'); if (dc) return abrirDoc(w, dc.dataset.doc, dc);   // 420
         if (e.target.closest('[data-agv]')) return formMarcar417(w, 'v');   // v417
         if (e.target.closest('[data-agi]')) return formMarcar417(w, 'i');
         if (e.target.closest('[data-anotar]')) return editarNota(novaNota(w));
