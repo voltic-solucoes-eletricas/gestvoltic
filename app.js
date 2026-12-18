@@ -17,7 +17,7 @@
    filtro «A receber» nas Propostas. Só para ver. */
 (() => {
   'use strict';
-  const VERSAO = '420';
+  const VERSAO = '421';
   try { document.head.insertAdjacentHTML('beforeend', '<style id="v346">input[type=search],input[type=text],input:not([type]),textarea{background:#fff8dc;border:1px solid #c9b46a}input[type=search]:focus,input[type=text]:focus,input:not([type]):focus,textarea:focus{outline:none;border-color:#1f6f8b;box-shadow:0 0 0 2px rgba(31,111,139,.25)}@media (prefers-color-scheme:dark){input[type=search],input[type=text],input:not([type]),textarea{background:#3a3520;color:#f3ead0;border-color:#7a6a3a}}</style>'); } catch (_) { }   // v346: campos onde se escreve com cor própria
   const $ = s => document.querySelector(s);
   const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +77,7 @@
     const meta = await ler('meta');
     if (!meta) return criarPin();
     let s = null; try { s = await ler('sessaoV342'); } catch (_) { }   // v342: o Android fechou a app há pouco e o ecrã não apagou → entra sem PIN
-    if (s && s.k && Date.now() - s.ativo < 1800000) { try { CHAVE = s.k; const t = await decifrar(meta.teste); if (t.ok === 'gestvoltic') return pedirPin(meta, true); } catch (_) { } CHAVE = null; }
+    if (s && s.k && Date.now() - s.ativo < 43200000)   /* v583 (pedido do Jorge): 12 h sem usar a app (antes 30 min) */  { try { CHAVE = s.k; const t = await decifrar(meta.teste); if (t.ok === 'gestvoltic') return pedirPin(meta, true); } catch (_) { } CHAVE = null; }
     pedirPin(meta);
   }
   function criarPin() {
@@ -108,7 +108,7 @@
       try { const x = await ler('tecnico'); TEC = x ? await decifrar(x) : ''; } catch (_) { TEC = ''; }
       principal();
       gravar('sessaoV342', { k: CHAVE, ativo: Date.now() }).catch(() => { });   // v342
-      ligaDetetor(auto ? false : !detetorPedido()).catch(() => { });   // v342: pede UMA vez a autorização do ecrã (o PIN conta como toque)
+      gLerToken().catch(() => { });   // v583: volta a usar a autorização do Google ainda válida
       sincronizar(true);   // v236
     };
     const vai = async () => {
@@ -138,15 +138,15 @@
       if (pedir) { try { localStorage.setItem('gv_detetor_pedido', '1'); } catch (_) { } if (await IdleDetector.requestPermission() !== 'granted') return false; }
       else { const st = await navigator.permissions.query({ name: 'idle-detection' }); if (st.state !== 'granted') return false; }
       const d = new IdleDetector();
-      d.addEventListener('change', () => { if (d.screenState === 'locked') { ecraBloqueou = true; gravar('sessaoV342', null).catch(() => { }); } });
+      d.addEventListener('change', () => { });   /* v583: o ecrã bloquear já não apaga a sessão */
       await d.start({ threshold: 60000 }); detetor = d; return true;
     } catch (_) { return false; }
   }
   document.addEventListener('visibilitychange', async () => {
-    if (document.hidden) { escondidoEm = Date.now(); if (CHAVE) gravar('sessaoV342', { k: CHAVE, ativo: Date.now() }).catch(() => { }); if (detetor && detetor.screenState === 'locked') { ecraBloqueou = true; gravar('sessaoV342', null).catch(() => { }); } return; }
+    if (document.hidden) { escondidoEm = Date.now(); if (CHAVE) gravar('sessaoV342', { k: CHAVE, ativo: Date.now() }).catch(() => { }); return; }
     if (emCamara) { emCamara = false; return; }   // v164: voltar da câmara ou da galeria não bloqueia
     if (detetor) await new Promise(r => setTimeout(r, 400));   // deixa chegar o aviso de «ecrã bloqueado» que ficou em espera
-    const bloquear = ecraBloqueou || (!detetor && escondidoEm && Date.now() - escondidoEm > 1800000);   // v342: sem o detetor, 30 min fora   // v245 (pedido do Jorge): o PIN volta a ser pedido depois de o ecrã do telemóvel se desligar (sem o detetor: 2 min fora)
+    const bloquear = escondidoEm && Date.now() - escondidoEm > 43200000;   /* v583 (pedido do Jorge): o ecrã bloquear já não pede o PIN; só 12 h sem usar a app (protege-a o bloqueio do telemóvel) */   // v342: sem o detetor, 30 min fora   // v245 (pedido do Jorge): o PIN volta a ser pedido depois de o ecrã do telemóvel se desligar (sem o detetor: 2 min fora)
     ecraBloqueou = false;
     if (bloquear) { gravar('sessaoV342', null).catch(() => { }); CHAVE = null; D = null; N = []; pedirPin(await ler('meta')); }
     else if (CHAVE) verVersao();   // v207
@@ -764,11 +764,12 @@
       el.innerHTML = '<h3>Entrada e versão</h3><p>Versão da aplicação: <b>' + h(VERSAO) + '</b> ' + (novaVersao ? '— há a ' + h(novaVersao) + ' <button class="btn peq" data-recarregar>Atualizar</button>' : '<button class="btn sec peq" data-procurar>Procurar atualização</button>') + '</p>' +
         (tem ? '<p>👆 Entrada com impressão digital <b>ativa</b> desde ' + h(quando(meta.bio.em)) + '. <button class="btn sec peq" data-biodes>Desativar</button></p>'
           : '<p>Entrar com a impressão digital em vez de escrever o PIN (o PIN continua a funcionar).</p><input id="bpin" type="password" inputmode="numeric" placeholder="Escreva o PIN para ativar" autocomplete="current-password"><p class="linha" style="margin-top:8px"><button class="btn" data-bioat>Ativar impressão digital</button></p>') +
-        '<p>🔒 O PIN (ou a impressão digital) é pedido ao abrir a aplicação depois de fechada — não quando fica em segundo plano. Enquanto está aberta, protege-a o bloqueio do próprio telemóvel.</p>' +   // v235
+        '<p>🔒 O PIN (ou a impressão digital) só é pedido quando a aplicação não é usada durante 12 horas. Bloquear o ecrã ou fechar a aplicação não o pede. Enquanto isso, protege-a o bloqueio do próprio telemóvel. <button class="btn sec peq" data-bloq>🔒 Bloquear agora</button></p>' +   // v235
         '<p>☁ Google Drive: ' + (gLigado() ? '<b>ligado</b> — <span id="gsinc">' + h(gEstado || 'à espera da primeira sincronização') + '</span> <button class="btn sec peq" data-gsinc>Sincronizar agora</button> <button class="btn sec peq" data-gdes>Desligar</button>' : 'não ligado. <button class="btn peq" data-glig>Ligar ao Google Drive</button><br><small>Entra com a sua conta Google. O Google avisa «aplicação não verificada»: é normal (a aplicação é sua, em modo de teste) — carregue em «Continuar».</small>') + '</p>' +   // v236
         '<p class="erro" id="ber"></p>';
       el.onclick = async e => {
         const er = el.querySelector('#ber');
+        if (e.target.closest('[data-bloq]')) { gravar('sessaoV342', null).catch(() => { }); gravar('gTokV583', null).catch(() => { }); gTok = ''; CHAVE = null; D = null; N = []; return pedirPin(await ler('meta')); }   // v583: forçar
         if (e.target.closest('[data-glig]')) { try { await gToken(true); gPastas = null; await sincronizar(true, true); } catch (err) { er.textContent = 'Não foi possível ligar ao Google Drive: ' + err.message; } return cartaoSeg(el); }   // v236
         if (e.target.closest('[data-gsinc]')) { await sincronizar(true, true); return cartaoSeg(el); }
         if (e.target.closest('[data-gdes]')) { if (!confirm('Desligar do Google Drive? As anotações voltam a ser guardadas à mão.')) return; try { localStorage.removeItem('gv_google'); } catch (_) { } try { if (gTok && window.google) google.accounts.oauth2.revoke(gTok, () => { }); } catch (_) { } gTok = ''; gPastas = null; gEstado = ''; return cartaoSeg(el); }
@@ -943,6 +944,7 @@
   let gTok = '', gExp = 0, gCliente = null, gPastas = null, gEstado = '', gSinc = false;
   const gLigado = () => { try { return localStorage.getItem('gv_google') === '1'; } catch (_) { return false; } };
   const gValido = () => !!gTok && Date.now() < gExp - 60000;
+  async function gLerToken() { if (gValido() || !CHAVE) return; const c = await ler('gTokV583'); if (!c) return; const x = await decifrar(c); if (x && x.t && Date.now() < x.e - 60000) { gTok = x.t; gExp = x.e; } }   /* v583: a autorização do Google (1 h) sobrevive a fechar a app, cifrada com o PIN */
   const hm = () => new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
   function gScript() {
     return new Promise((ok, falha) => {
@@ -956,7 +958,7 @@
     return new Promise((ok, falha) => {
       const conta = gConta();   // v237: a conta fica lembrada neste aparelho e vai como sugestão, para o Google não pedir para a escolher
       if (!gCliente || gCliente._conta !== conta) { gCliente = google.accounts.oauth2.initTokenClient(Object.assign({ client_id: GCLIENTE, scope: GESCOPO, callback: () => { } }, conta ? { hint: conta, login_hint: conta } : {})); gCliente._conta = conta; }
-      gCliente.callback = r => { if (r.error) return falha(new Error(r.error)); gTok = r.access_token; gExp = Date.now() + (Number(r.expires_in) || 3600) * 1000; try { localStorage.setItem('gv_google', '1'); } catch (_) { } if (!conta) gLembrarConta(); ok(gTok); };
+      gCliente.callback = r => { if (r.error) return falha(new Error(r.error)); gTok = r.access_token; gExp = Date.now() + (Number(r.expires_in) || 3600) * 1000; if (CHAVE) cifrar({ t: gTok, e: gExp }).then(c => gravar('gTokV583', c)).catch(() => { }); try { localStorage.setItem('gv_google', '1'); } catch (_) { } if (!conta) gLembrarConta(); ok(gTok); };
       gCliente.error_callback = e => falha(new Error(e && e.type === 'popup_closed' ? 'janela do Google fechada' : (e && e.type) || 'cancelado'));
       gCliente.requestAccessToken({ prompt: primeira ? 'consent' : '' });
     });

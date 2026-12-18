@@ -41,6 +41,24 @@
     const rend = (num(s.rend) || 90) / 100;
     return { c, potRede, obc, cons, pot, rend, limitado: isFinite(obc) && obc < potRede, mono };
   }
+  /* v583: atualiza o ecrã sem trocar as caixas de texto — a caixa onde se escreve fica a mesma e o teclado dos números não salta para as letras */
+  function morph(a, b) {
+    const A = [...a.childNodes], N = [...b.childNodes];
+    N.forEach((n, i) => {
+      const o = A[i];
+      if (!o) return a.appendChild(n);
+      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeType === 1 && (o.getAttribute('data-k') || '') !== (n.getAttribute('data-k') || ''))) return a.replaceChild(n, o);
+      if (o.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return; }
+      for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+      for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+      if (o.tagName === 'INPUT' || o.tagName === 'TEXTAREA') { if (o !== document.activeElement && o.value !== n.value) o.value = n.value; return; }
+      if (o.tagName === 'SELECT') { const v = n.value; morph(o, n); if (o.value !== v) o.value = v; return; }
+      if (o.tagName === 'STYLE') { if (o.textContent !== n.textContent) o.textContent = n.textContent; return; }
+      morph(o, n);
+    });
+    for (let i = A.length - 1; i >= N.length; i--) a.removeChild(A[i]);
+  }
+  const poe = (el, html) => { const t = document.createElement('div'); t.innerHTML = html; if (el.childNodes.length) morph(el, t); else el.innerHTML = html; };
   function draw() {
     if (!el || !el.isConnected) return;
     const d = dados();
@@ -55,7 +73,7 @@
         '<p class="vve-nota">Cerca de ' + f(km / num(s.horas), 0) + ' km por hora de carga.</p>';
     }
     const foco = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.k : null;
-    el.innerHTML = '<div class="vve"><p class="vve-seps"><button type="button" data-modo="horas" class="' + (s.modo === 'horas' ? 'on' : 'alt') + '">Quantas horas preciso?</button> ' +
+    poe(el, '<div class="vve"><p class="vve-seps"><button type="button" data-modo="horas" class="' + (s.modo === 'horas' ? 'on' : 'alt') + '">Quantas horas preciso?</button> ' +
       '<button type="button" data-modo="km" class="' + (s.modo === 'km' ? 'on' : 'alt') + '">Quantos km ganho?</button></p><div class="vve-g">' +
       (s.modo === 'horas' ? '<label class="vve-c"><span>Km a recuperar</span><input data-k="km" inputmode="decimal" value="' + h(s.km) + '"></label>'
         : '<label class="vve-c"><span>Horas de carga</span><input data-k="horas" inputmode="decimal" value="' + h(s.horas) + '"><small>Ex.: 8 = noite; 1,5 = 1 h 30 min</small></label>') +
@@ -70,8 +88,8 @@
       (d.limitado ? '<p class="vve-aviso">⚠ O ' + h(d.c ? d.c[0] + ' ' + d.c[1] : 'carro') + ' só aceita ' + f(d.obc) + ' kW ' + (d.mono ? 'em monofásico' : 'em AC') + ': a potência disponível (' + f(d.potRede) + ' kW) não é toda aproveitada.</p>' : '') +
       '<p class="vve-nota">Valores típicos: o consumo real varia com a velocidade, o frio, o ar condicionado e o tipo de condução. A carga abranda acima dos 80 % de bateria. Confirme o carregador de bordo na ficha do carro.</p></div>' +
       '<style>.vve-seps button.on{background:#2346d6;color:#fff}.vve-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px;margin:8px 0}.vve-c{display:flex;flex-direction:column;gap:3px;font-size:13px}.vve-c>span{font-weight:600}.vve-c small{font-size:11px;color:#5b6b75}.vve-c input,.vve-c select{padding:6px;font-size:14px}' +
-      '.vve-res{font-size:17px;background:#eef6ee;border:1px solid #b8dab8;border-radius:8px;padding:8px 12px}.vve-aviso{background:#fff4d6;border:1px solid #e3c46b;border-radius:6px;padding:6px 10px;font-size:13px}.vve-nota{font-size:12px;color:#4a6371}</style>';
-    if (foco) { const x = el.querySelector('[data-k="' + foco + '"]'); if (x) { x.focus(); try { const n = x.value.length; x.setSelectionRange(n, n); } catch (_) { } } }
+      '.vve-res{font-size:17px;background:#eef6ee;border:1px solid #b8dab8;border-radius:8px;padding:8px 12px}.vve-aviso{background:#fff4d6;border:1px solid #e3c46b;border-radius:6px;padding:6px 10px;font-size:13px}.vve-nota{font-size:12px;color:#4a6371}</style>');
+    if (foco) { const x = el.querySelector('[data-k="' + foco + '"]'); if (x && x !== document.activeElement) { x.focus(); try { const n = x.value.length; x.setSelectionRange(n, n); } catch (_) { } } }
   }
   function ligar(container) {
     el = container;

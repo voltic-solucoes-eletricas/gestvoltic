@@ -197,6 +197,24 @@
         '<li>Proteção diferencial e contactos indiretos: verifique à parte (RTIEBT 413).</li></ul>' : '');
   }
 
+  /* v583: atualiza o ecrã sem trocar as caixas de texto — a caixa onde se escreve fica a mesma e o teclado dos números não salta para as letras */
+  function morph(a, b) {
+    const A = [...a.childNodes], N = [...b.childNodes];
+    N.forEach((n, i) => {
+      const o = A[i];
+      if (!o) return a.appendChild(n);
+      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (o.nodeType === 1 && (o.getAttribute('data-k') || '') !== (n.getAttribute('data-k') || ''))) return a.replaceChild(n, o);
+      if (o.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return; }
+      for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+      for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+      if (o.tagName === 'INPUT' || o.tagName === 'TEXTAREA') { if (o !== document.activeElement && o.value !== n.value) o.value = n.value; return; }
+      if (o.tagName === 'SELECT') { const v = n.value; morph(o, n); if (o.value !== v) o.value = v; return; }
+      if (o.tagName === 'STYLE') { if (o.textContent !== n.textContent) o.textContent = n.textContent; return; }
+      morph(o, n);
+    });
+    for (let i = A.length - 1; i >= N.length; i--) a.removeChild(A[i]);
+  }
+  const poe = (el, html) => { const t = document.createElement('div'); t.innerHTML = html; if (el.childNodes.length) morph(el, t); else el.innerHTML = html; };
   const SEPS = [['corrente', 'Corrente'], ['cond', 'Dimensionar condutores'], ['iz', 'Intensidade admissível'], ['barr', 'Barramentos'], ['prot', 'Proteção']];
   function draw() {
     if (!el || !el.isConnected) return;
@@ -204,9 +222,9 @@
     const corpo = { corrente: vCorrente, cond: vCond, iz: vIz, barr: vBarr, prot: vProt }[sep]();
     const foco = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     const pos = foco && document.activeElement.selectionStart;
-    el.innerHTML = '<div class="vce"><p class="vce-seps">' + SEPS.map(([k, t]) => '<button type="button" data-sep="' + k + '" class="' + (k === sep ? 'on' : 'alt') + '">' + t + '</button>').join(' ') + '</p>' + corpo +
-      '<p class="vce-nota vce-fim">Norma: RTIEBT (Portaria 949-A/2006, base IEC/HD 60364). Ferramenta de apoio ao cálculo: a responsabilidade do projeto é do técnico.</p></div>' + CSS;
-    if (foco) { const x = el.querySelector('[data-k="' + foco + '"]'); if (x) { x.focus(); try { if (pos != null) x.setSelectionRange(pos, pos); } catch (_) { } } }
+    poe(el, '<div class="vce"><p class="vce-seps">' + SEPS.map(([k, t]) => '<button type="button" data-sep="' + k + '" class="' + (k === sep ? 'on' : 'alt') + '">' + t + '</button>').join(' ') + '</p>' + corpo +
+      '<p class="vce-nota vce-fim">Norma: RTIEBT (Portaria 949-A/2006, base IEC/HD 60364). Ferramenta de apoio ao cálculo: a responsabilidade do projeto é do técnico.</p></div>' + CSS);
+    if (foco) { const x = el.querySelector('[data-k="' + foco + '"]'); if (x && x !== document.activeElement) { x.focus(); try { if (pos != null) x.setSelectionRange(pos, pos); } catch (_) { } } }
   }
   const CSS = '<style>.vce-seps button.on{background:#2346d6;color:#fff}.vce-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 14px;margin:8px 0}' +
     '.vce-c{display:flex;flex-direction:column;font-size:13px;gap:3px}.vce-c>span{font-weight:600}.vce-c small{color:#5b6b75;font-size:11px}.vce-c select,.vce-c input{padding:6px;font-size:14px;max-width:100%}' +
